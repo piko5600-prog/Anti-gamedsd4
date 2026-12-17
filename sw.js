@@ -1,5 +1,5 @@
 // 大時代的故事：民國軍閥大富翁 — 離線快取
-const CACHE_NAME = 'warlord-monopoly-v1';
+const CACHE_NAME = 'warlord-monopoly-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,9 @@ const CORE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
+      .then(async (cache) => { await cache.addAll(CORE_ASSETS); // 外部 CDN 一併預快取，離線首次開啟版面才不會跑掉（失敗不影響安裝）
+        try { await cache.add('https://cdn.tailwindcss.com'); } catch (e) {}
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -42,13 +44,13 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 同源靜態資源：快取優先，背景更新
-  if (url.origin === self.location.origin) {
+  // 靜態資源（含 Tailwind CDN）：快取優先，背景更新
+  {
     event.respondWith(
       caches.match(request).then((cached) => {
         const network = fetch(request)
           .then((response) => {
-            if (response.ok) {
+            if (response.ok || response.type === 'opaque') {
               const copy = response.clone();
               caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
             }
