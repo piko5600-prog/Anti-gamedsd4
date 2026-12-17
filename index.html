@@ -437,14 +437,14 @@
             <span class="text-amber-300">2. 窄螢幕排版縮放比例</span>
             <span id="val-board-zoom" class="font-mono text-stone-200">100%</span>
           </div>
-          <input type="range" id="range-board-zoom" min="0.65" max="1.15" step="0.02" value="1.0" oninput="updateDisplaySettings()" class="w-full accent-amber-500" />
+          <input type="range" id="range-board-zoom" min="0.65" max="1.15" step="0.01" value="1.0" oninput="updateDisplaySettings()" class="w-full accent-amber-500" />
         </div>
         <div class="vintage-card p-3 space-y-2">
           <div class="flex justify-between text-xs font-bold">
             <span class="text-amber-300">3. 全局字體大小級距</span>
             <span id="val-font-scale" class="font-mono text-stone-200">100%</span>
           </div>
-          <input type="range" id="range-font-scale" min="0.80" max="1.30" step="0.02" value="1.0" oninput="updateDisplaySettings()" class="w-full accent-amber-500" />
+          <input type="range" id="range-font-scale" min="0.80" max="1.30" step="0.01" value="1.0" oninput="updateDisplaySettings()" class="w-full accent-amber-500" />
           <div class="grid grid-cols-4 gap-1.5 pt-1">
             <button type="button" onclick="setFontScale(0.85)" class="py-1.5 rounded bg-stone-800 hover:bg-amber-700 text-xs font-bold">小 (85%)</button>
             <button type="button" onclick="setFontScale(1.0)" class="py-1.5 rounded bg-stone-800 hover:bg-amber-700 text-xs font-bold">標準 (100%)</button>
@@ -1437,6 +1437,11 @@ function handleBackdropClick() {
   if (activeCenterEvent || currentModalId === 'city-deploy-modal' || currentModalId === 'city-defense-battle-modal') return;
   if (currentModalId) closeAllModals();
 }
+
+// Esc 關閉彈窗：沿用背景點擊的保護規則（中央事件、守城配兵、守城戰等強制彈窗不關）
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') handleBackdropClick();
+});
 
 function getCityGarrisonGenerals(tile) {
   if (!gameState || !tile) return [];
@@ -3926,6 +3931,15 @@ function autoSaveGame() {
 function saveToSlot(slot) {
   if (!gameState) return;
   try {
+    const existingRaw = localStorage.getItem(SAVE_PREFIX + slot);
+    if (existingRaw) {
+      let existingInfo = '';
+      try {
+        const p = JSON.parse(existingRaw);
+        if (p && p.factionName) existingInfo = `（${p.factionName}・第 ${p.round} 回合，${p.savedAt}）`;
+      } catch (err) {}
+      if (!window.confirm(`此存檔槽已有存檔${existingInfo}，確定要覆寫嗎？舊存檔將無法復原。`)) return;
+    }
     localStorage.setItem(SAVE_PREFIX + slot, JSON.stringify({ savedAt: new Date().toLocaleString(), round: gameState.round, factionName: gameState.factions[0].name, state: gameState }));
     renderSaveLoadModal();
   } catch (err) {}
@@ -3934,6 +3948,7 @@ function loadFromSlot(slot) {
   try {
     const raw = localStorage.getItem(SAVE_PREFIX + slot);
     if (!raw) return;
+    if (gameState && !window.confirm('讀取存檔將取代目前進行中的戰局，未存檔的進度將遺失。確定要讀取嗎？')) return;
     const parsed = JSON.parse(raw);
     if (!parsed || !parsed.state) return;
     clearScheduledAITurn();
