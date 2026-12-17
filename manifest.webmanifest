@@ -1,0 +1,26 @@
+{
+  "background_color": "#141210",
+  "description": "民國軍閥主題大富翁網頁遊戲，可安裝至主畫面離線遊玩。",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "lang": "zh-Hant",
+  "name": "大時代的故事：民國軍閥大富翁",
+  "orientation": "portrait",
+  "scope": "./",
+  "short_name": "民國軍閥大富翁",
+  "start_url": "./index.html",
+  "theme_color": "#1c1917"
+}
