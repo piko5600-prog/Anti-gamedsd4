@@ -189,7 +189,7 @@
 <body class="flex flex-col h-screen overflow-hidden select-none">
 
   <!-- 1. STARTUP / FACTION SELECTION SCREEN -->
-  <div id="startup-screen" class="fixed inset-0 z-50 bg-stone-950 flex flex-col justify-between p-4 overflow-y-auto">
+  <div id="startup-screen" class="fixed inset-0 z-20 bg-stone-950 flex flex-col justify-between p-4 overflow-y-auto">
     <div class="max-w-md mx-auto w-full space-y-3">
       <div class="text-center pt-1 pb-2 border-b border-amber-700/60">
         <div class="inline-block px-2.5 py-0.5 rounded-full bg-amber-900/40 border border-amber-600/50 text-amber-300 text-xs font-bold tracking-widest mb-1">
@@ -311,7 +311,7 @@
         <button type="button" id="btn-recruit-hall" onclick="openModal('modal-recruit')" class="relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 active:scale-95 transition">
           <span id="recruit-entries-badge" class="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-amber-600 text-stone-950 text-[9px] font-black">0/4</span>
           <span class="text-base leading-none">🚩</span>
-          <span class="text-[11px] font-bold text-amber-300 mt-1">點將所</span>
+          <span class="text-[11px] font-bold text-amber-300 mt-1">點將所 💰1,000/次</span>
         </button>
         <button type="button" onclick="openModal('modal-cards')" class="relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 active:scale-95 transition">
           <span id="card-count-badge" class="absolute -top-1 -right-1 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9px] font-bold">0</span>
@@ -320,7 +320,9 @@
         </button>
       </div>
     </footer>
+  </div>
 
+  <!-- 彈窗層（位於 #game-screen 之外，起始畫面時亦可開啟存讀檔與安裝提示） -->
     <!-- GLOBAL BACKDROP -->
     <div id="modal-backdrop" onclick="handleBackdropClick()" class="hidden fixed inset-0 bg-black/75 z-30 backdrop-blur-[1px]"></div>
 
@@ -517,7 +519,6 @@
     </div>
 
     <input type="file" id="portrait-upload-input" accept="image/*" class="hidden" onchange="handlePortraitFileSelected(event)" />
-  </div>
 
 <script>
 // ==================== 1. OFFLINE PWA MANIFEST & SERVICE WORKER ====================
@@ -1547,6 +1548,9 @@ function toggleFactionControl(fid) {
 
 function startNewCampaign() {
   clearScheduledAITurn();
+  closeAllModals(true);
+  document.getElementById('center-event-modal').classList.add('hidden');
+  document.getElementById('modal-backdrop').classList.add('hidden');
   isRollingDice = false;
   walkingFactionId = null;
   advanceTurnGuard = false;
@@ -1792,15 +1796,17 @@ function render42TileBoard() {
     `;
   });
 
-  const factionSummaryHtml = gameState.factions.map(fac => {
+  const factionSummaryHtml = [...gameState.factions]
+    .sort((x, y) => y.funds - x.funds)
+    .map((fac, rankIdx) => {
     const isCur = activeFac && activeFac.id === fac.id;
     return `
       <div class="flex items-center justify-between px-2 py-1 rounded-lg ${isCur ? 'bg-amber-300/65 border border-amber-900 shadow-sm' : 'bg-[#e7cfa5]/85 border border-[#8c6232]'}">
         <div class="flex items-center gap-1.5 min-w-0">
           <span class="w-4 h-4 rounded-full overflow-hidden border shrink-0" style="border-color:${fac.color}">${getFactionCommanderPawnSVG(fac.id)}</span>
-          <span class="font-bold text-[11px] text-stone-950 truncate">${fac.turnOrder}.${fac.short}</span>
+          <span class="font-bold text-[11px] text-stone-950 truncate">第${rankIdx + 1}名・${fac.short}</span>
         </div>
-        <div class="text-[10px] font-mono font-bold text-stone-900 shrink-0">🏯${countFactionCities(fac.id)}城・💰${Math.floor(fac.funds / 1000)}k</div>
+        <div class="text-[10px] font-mono font-bold text-stone-900 shrink-0">🏯${countFactionCities(fac.id)}城・💰${Math.floor(fac.funds).toLocaleString()}</div>
       </div>
     `;
   }).join('');
@@ -1998,7 +2004,7 @@ function resolveTileLanding(faction, tile, d1, d2, bonus, passedStart, onTurnSeq
       gainHtml = '軍需補給站補給：軍費 💰+350、糧食 🌾+350、油料 🛢️+150！';
     }
     addBattleLog(`📦 ${faction.short}抵達【${tile.fullName}】，${gainHtml}`);
-    renderTopHUD();
+    renderAll();
     enqueueCenterEvent({
       actorName: actorBadge, actorColor: faction.color, badge: '軍需補給', title: tile.fullName,
       bodyHtml: `<p>${diceSummary}</p><div class="p-2.5 rounded-xl bg-sky-950/60 border border-sky-700/70 text-sky-200 font-bold">${gainHtml}</div>`,
@@ -2015,7 +2021,7 @@ function resolveTileLanding(faction, tile, d1, d2, bonus, passedStart, onTurnSeq
     const promos = grantFactionGeneralsExp(faction.id, 80);
     const gainText = `現場徵募中央兵 🪖+${newInf}（自動生成 5% 特種兵 ⚡+${newSpec}），全軍將領經驗 +80！`;
     addBattleLog(`🚩 ${faction.short}蒞臨【${tile.fullName}】，${gainText}`);
-    renderTopHUD();
+    renderAll();
 
     const entriesUsed = faction.recruitEntriesThisRound || 0;
     const canEnterHall = isHuman && entriesUsed < MAX_RECRUIT_ENTRIES_PER_ROUND && faction.funds >= 1000;
@@ -2049,7 +2055,7 @@ function resolveTileLanding(faction, tile, d1, d2, bonus, passedStart, onTurnSeq
     const picked = events[Math.floor(Math.random() * events.length)];
     picked.fn();
     addBattleLog(`⚡ ${faction.short}於【${tile.fullName}】觸發「${picked.title}」：${picked.text}`);
-    renderTopHUD();
+    renderAll();
     enqueueCenterEvent({
       actorName: actorBadge, actorColor: faction.color, badge: '戰時軍情', title: picked.title,
       bodyHtml: `<p>${diceSummary}</p><div class="p-2.5 rounded-xl bg-purple-950/60 border border-purple-700/70 text-purple-200 font-bold">${picked.text}</div>`,
@@ -2098,7 +2104,7 @@ function resolveTileLanding(faction, tile, d1, d2, bonus, passedStart, onTurnSeq
     faction.funds += bonusTax;
     const promos = grantFactionGeneralsExp(faction.id, 45);
     addBattleLog(`🏰 ${faction.short}巡視自家重鎮【${tile.fullName}】，地方紳商獻餉 💰+${bonusTax}，全軍經驗 +45。`);
-    renderTopHUD();
+    renderAll();
 
     const curDefLv = tile.defLv || 1;
     const defUpgradeCost = 400 + curDefLv * 250;
@@ -2188,7 +2194,7 @@ function resolveTileLanding(faction, tile, d1, d2, bonus, passedStart, onTurnSeq
       if (ownerFac) ownerFac.funds += toll;
       const msg = `${faction.short}兵力不足避戰，向 ${enemyMeta.name}「${tile.fullName}」繳納過境買路錢 💰${toll}。`;
       addBattleLog(`💸 ${msg}`);
-      renderTopHUD();
+      renderAll();
       enqueueCenterEvent({
         actorName: actorBadge, actorColor: faction.color, badge: `借道買路・${enemyMeta.short}`, title: `行經敵境：${tile.fullName}`,
         bodyHtml: `<p>${diceSummary}</p><div class="p-2.5 rounded-xl bg-stone-950 border border-stone-700 text-amber-200">${msg}</div>`,
@@ -2789,7 +2795,7 @@ function executeDesignatedInspection(faction, gen, isHumanAction = true) {
     renderAll();
     autoSaveGame();
   } else {
-    renderTopHUD();
+    renderAll();
     render42TileBoard();
   }
 
@@ -3120,6 +3126,9 @@ function enterRecruitHall(isRefresh = false) {
     return;
   }
 
+  const confirmMsg = `進入點將所須繳納 💰1,000 軍費（本回合已進場 ${entriesUsed}/${MAX_RECRUIT_ENTRIES_PER_ROUND} 次），確定要${isRefresh ? '重新進場刷新候選將領' : '進場'}嗎？`;
+  if (!window.confirm(confirmMsg)) return;
+
   f.funds -= 1000;
   f.recruitEntriesThisRound = entriesUsed + 1;
   const pickedIds = pickRecruitPoolCandidates(gameState.generals, f.id, 4);
@@ -3127,7 +3136,7 @@ function enterRecruitHall(isRefresh = false) {
   recruitVisitSession = { active: true, recruitedIds: [], candidateIds: pickedIds };
 
   addBattleLog(`🚩 ${f.short}繳納 💰1,000 ${isRefresh ? '重新進場刷新' : '進入'}點將台（本回合第 ${f.recruitEntriesThisRound}/${MAX_RECRUIT_ENTRIES_PER_ROUND} 次）。`);
-  renderTopHUD();
+  renderAll();
 
   if (!isRefresh || currentModalId !== 'modal-recruit') {
     closeAllModals(true);
@@ -3234,7 +3243,7 @@ function recruitGeneral(genId) {
     addBattleLog(`🚩【登壇拜將】${f.short}耗資 💰${hireCost} 招募「${gen.name}」(Lv.1 排長・忠誠 ${gen.loyalty})入伍！`);
   }
 
-  renderTopHUD();
+  renderAll();
   autoSaveGame();
 
   if (recruitVisitSession.recruitedIds.length >= 2) {
@@ -3396,7 +3405,7 @@ function rewardGeneralLoyalty(genId) {
   gen.exp += 25;
   checkGeneralLevelUp(gen);
   addBattleLog(`🪙【犒賞三軍】${f.short}撥付 💰300 銀元犒賞「${gen.name}」，忠誠度由 ${oldLoy} 提升至 ${gen.loyalty}（+25 EXP）！`);
-  renderTopHUD();
+  renderAll();
   renderGeneralsModal();
   autoSaveGame();
 }
@@ -3416,7 +3425,7 @@ function changeGeneralBranch(genId, newBranch) {
   }
   gen.troopType = newBranch;
   gen.troops = Math.min(gen.troops, getGeneralTroopCap(gen));
-  renderTopHUD(); renderGeneralsModal();
+  renderAll(); renderGeneralsModal();
 }
 
 function transferTroopsToGeneral(genId, amount) {
@@ -3429,7 +3438,7 @@ function transferTroopsToGeneral(genId, amount) {
   const transfer = Math.min(amount, space, f.infantry);
   f.infantry -= transfer;
   gen.troops += transfer;
-  renderTopHUD(); renderGeneralsModal();
+  renderAll(); renderGeneralsModal();
 }
 
 function triggerPortraitUpload(genId) {
@@ -3560,7 +3569,7 @@ function upgradeCityDef(cityId) {
   const cost = 400 + city.defLv * 250;
   if (f.funds < cost) return;
   f.funds -= cost; city.defLv += 1;
-  renderTopHUD(); renderCitiesModal(); autoSaveGame();
+  renderAll(); renderCitiesModal(); autoSaveGame();
 }
 
 function upgradeOwnCityDefenseAction(cityId, source = 'landing') {
@@ -3646,7 +3655,7 @@ function upgradeCityFacility(cityId, key) {
   if (!f || !city || city.owner !== f.id || (city[key] || 1) >= 5) return;
   if (f.funds < 500) return;
   f.funds -= 500; city[key] = (city[key] || 1) + 1;
-  renderTopHUD(); renderCitiesModal(); autoSaveGame();
+  renderAll(); renderCitiesModal(); autoSaveGame();
 }
 
 function openCityDeployScreen(cityId, isNewlyCaptured = false, bannerMessage = '') {
