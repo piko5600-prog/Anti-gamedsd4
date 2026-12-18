@@ -215,6 +215,11 @@
         <div id="faction-setup-list" class="space-y-2"></div>
       </div>
 
+      <div class="vintage-card brass-border p-3 space-y-2.5">
+        <h3 class="font-bold text-amber-300 text-sm">二、選擇 AI 難度</h3>
+        <div id="difficulty-setup" class="space-y-2"></div>
+      </div>
+
       <div class="grid grid-cols-2 gap-2">
         <button type="button" onclick="openLoadFromStartup()" class="py-2.5 px-3 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95 transition">
           <span>📂</span> 讀取舊存檔
@@ -1529,8 +1534,35 @@ const BOARD_42_TILES = [
 // ==================== 7. GLOBAL STATE & CENTRAL EVENT QUEUE ====================
 let setupConfig = {
   primaryHumanFaction: 'zhili',
-  controlTypes: { zhili: 'human', fengtian: 'ai', jin_anhui: 'ai', nra: 'ai' }
+  controlTypes: { zhili: 'human', fengtian: 'ai', jin_anhui: 'ai', nra: 'ai' },
+  difficulty: 'normal'
 };
+
+const AI_DIFFICULTY = {
+  easy:   { label: '簡單', startFundsMult: 0.8,  incomeMult: 0.9,  cardChance: 0.4,  inspectChance: 0.45, recruitChance: 0.2,  siegeFactor: 1.05, upgradeMinFunds: 6500, desc: 'AI 起始軍費 8 折、每回合收入 9 折，用卡／巡查／拜將較少，攻城門檻高，適合新手。' },
+  normal: { label: '普通', startFundsMult: 1.0,  incomeMult: 1.0,  cardChance: 0.65, inspectChance: 0.72, recruitChance: 0.4,  siegeFactor: 0.92, upgradeMinFunds: 4500, desc: 'AI 按標準規則行動，攻守均衡。' },
+  hard:   { label: '困難', startFundsMult: 1.25, incomeMult: 1.15, cardChance: 0.85, inspectChance: 0.9,  recruitChance: 0.65, siegeFactor: 0.8,  upgradeMinFunds: 3000, desc: 'AI 起始軍費 +25%、收入 +15%，積極用卡、巡查、擴防與拜將，戰力未佔優也會攻城，老手挑戰。' }
+};
+function getDifficulty() {
+  const key = (gameState && gameState.difficulty) || setupConfig.difficulty || 'normal';
+  return AI_DIFFICULTY[key] || AI_DIFFICULTY.normal;
+}
+function setSetupDifficulty(key) {
+  if (!AI_DIFFICULTY[key]) return;
+  setupConfig.difficulty = key;
+  renderDifficultySetup();
+}
+function renderDifficultySetup() {
+  const el = document.getElementById('difficulty-setup');
+  if (!el) return;
+  const cur = AI_DIFFICULTY[setupConfig.difficulty] || AI_DIFFICULTY.normal;
+  el.innerHTML = `
+    <div class="flex gap-1.5">
+      ${Object.entries(AI_DIFFICULTY).map(([key, d]) => `<button type="button" onclick="setSetupDifficulty('${key}')" class="flex-1 py-2 rounded-lg text-xs font-black ${setupConfig.difficulty === key ? 'bg-amber-600 text-stone-950' : 'bg-stone-800 text-stone-300 border border-stone-600'}">${key === 'easy' ? '🌱' : key === 'hard' ? '🔥' : '⚔️'} ${d.label}</button>`).join('')}
+    </div>
+    <p class="text-[11px] text-stone-400 leading-relaxed">${cur.desc}</p>
+  `;
+}
 
 let gameState = null;
 let currentModalId = null;
@@ -1819,6 +1851,7 @@ function clearCityGarrisonGenerals(cityId) {
 
 // ==================== 8. STARTUP SCREEN & CAMPAIGN INIT ====================
 function renderFactionSetupList() {
+  renderDifficultySetup();
   const container = document.getElementById('faction-setup-list');
   if (!container) return;
   container.innerHTML = FACTIONS_META.map(meta => {
@@ -1872,6 +1905,7 @@ function startNewCampaign() {
   recruitVisitSession = createEmptyRecruitSession();
 
   const primaryId = setupConfig.primaryHumanFaction;
+  const diffCfg = AI_DIFFICULTY[setupConfig.difficulty || 'normal'] || AI_DIFFICULTY.normal;
   const turnOrderIds = [primaryId, ...FACTIONS_META.map(m => m.id).filter(id => id !== primaryId)];
 
   const factions = turnOrderIds.map((fid, idx) => {
@@ -1884,6 +1918,8 @@ function startNewCampaign() {
       cards: ['c01', 'c05'], bonusMove: 0, surrenderBuff: false, lastDice: null, recruitEntriesThisRound: 0
     };
   });
+
+  factions.forEach(fac => { if (fac.control === 'ai') fac.funds = Math.round(fac.funds * diffCfg.startFundsMult); });
 
   const tiles = BOARD_42_TILES.map(t => ({ ...t, garrisonGeneralIds: [] }));
   const generals = build250GeneralDatabase();
@@ -1898,6 +1934,7 @@ function startNewCampaign() {
   });
 
   gameState = {
+    difficulty: setupConfig.difficulty || 'normal',
     scenario: '民國軍閥混戰時期',
     round: 1,
     activeTurnIndex: 0,
@@ -1930,6 +1967,7 @@ function startNewCampaign() {
         <div>• <b>三將駐防與守城調兵：</b>每座城池最多可派駐 <span class="text-amber-300 font-bold">3 名將領</span>；當您城池受襲時，開戰前可親自將城內預備兵力調撥給出戰守將！</div>
         <div>• <b>史實忠誠度與犒賞：</b>每位名將皆有史實忠誠度（0–100），可花費 <span class="text-amber-300 font-bold">💰300 犒賞</span>加忠；若軍費欠餉（&lt;💰500）且忠誠跌破 45 將掛印離去！</div>
         <div>• <b>指定將領巡查：</b>可指定麾下名將執行全境巡查，依<span class="text-emerald-300 font-bold">(政治+魅力)/2</span>判定效果（低於 70 將降低己方隨機城防）。</div>
+        <div>• <b>AI 難度【${diffCfg.label}】：</b>${diffCfg.desc}</div>
       </div>
     `
   });
@@ -2485,7 +2523,7 @@ function resolveTileLanding(faction, tile, d1, d2, bonus, passedStart, onTurnSeq
       ]
     });
   } else {
-    if (atkPower >= defPower * 0.92) {
+    if (atkPower >= defPower * getDifficulty().siegeFactor) {
       if (isDefenderHuman) {
         promptHumanDefenseAllocation(faction, tile, 'siege', diceSummary, onTurnSequenceDone);
       } else {
@@ -3182,6 +3220,10 @@ function processEndOfRoundEconomyAndCards() {
       totalProduced += prod; kept30 += k30; turnedIn70 += t70;
     });
 
+    if (fac.control === 'ai') {
+      const im = getDifficulty().incomeMult;
+      taxIncome = Math.round(taxIncome * im); grainIncome = Math.round(grainIncome * im); fuelIncome = Math.round(fuelIncome * im);
+    }
     const newSpec = Math.floor(totalProduced * 0.05);
     fac.funds += taxIncome; fac.grain += grainIncome; fac.fuel += fuelIncome;
     fac.infantry += turnedIn70; fac.specialPool += newSpec;
@@ -3282,7 +3324,7 @@ function scheduleAITurnIfNeeded() {
 function runAITurnLogic(aiFac) {
   const actorBadge = `${aiFac.short}・AI（順位 ${aiFac.turnOrder}/4）`;
 
-  if (aiFac.cards.length > 0 && Math.random() < 0.65) {
+  if (aiFac.cards.length > 0 && Math.random() < getDifficulty().cardChance) {
     const cid = aiFac.cards.shift();
     const card = MILITARY_AID_CARDS_30.find(c => c.id === cid);
     if (card) {
@@ -3297,14 +3339,14 @@ function runAITurnLogic(aiFac) {
   }
 
   const aiGens = gameState.generals.filter(g => g.faction === aiFac.id);
-  if (aiGens.length > 0 && Math.random() < 0.72) {
+  if (aiGens.length > 0 && Math.random() < getDifficulty().inspectChance) {
     const sortedByPolCha = [...aiGens].sort((a, b) => ((b.pol + b.cha) / 2) - ((a.pol + a.cha) / 2));
     const chosenGen = sortedByPolCha[0];
     executeDesignatedInspection(aiFac, chosenGen, false);
   }
 
   const aiCities = gameState.tiles.filter(t => (t.type === 'city' || t.type === 'hq') && t.owner === aiFac.id);
-  if (aiCities.length > 0 && aiFac.funds > 4500) {
+  if (aiCities.length > 0 && aiFac.funds > getDifficulty().upgradeMinFunds) {
     const targetCity = aiCities.find(c => c.defLv < 10);
     if (targetCity) {
       const cost = 400 + targetCity.defLv * 250;
@@ -3321,7 +3363,7 @@ function runAITurnLogic(aiFac) {
   }
 
   const aiEntries = aiFac.recruitEntriesThisRound || 0;
-  if (aiEntries < MAX_RECRUIT_ENTRIES_PER_ROUND && aiFac.funds > 6000 && Math.random() < 0.4) {
+  if (aiEntries < MAX_RECRUIT_ENTRIES_PER_ROUND && aiFac.funds > 6000 && Math.random() < getDifficulty().recruitChance) {
     const neutralGen = gameState.generals.find(g => g.faction === 'neutral');
     if (neutralGen) {
       aiFac.recruitEntriesThisRound = aiEntries + 1;
