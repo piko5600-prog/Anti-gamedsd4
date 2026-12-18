@@ -1019,7 +1019,7 @@ function build250GeneralDatabase() {
     if (!entry || !entry.name || seenNames.has(entry.name)) continue;
     seenNames.add(entry.name);
     uniqueRoster.push(entry);
-    if (uniqueRoster.length === 250) break;
+    if (uniqueRoster.length >= 275) break;
   }
   return uniqueRoster.map((entry, idx) => {
     const isFemale = entry.attire && entry.attire.gender === 'F';
