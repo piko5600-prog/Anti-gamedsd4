@@ -341,6 +341,7 @@
         </div>
         <h3 id="event-modal-title" class="font-serif-tc font-bold text-amber-300 text-sm leading-snug">戰區事件</h3>
       </div>
+      <div id="event-modal-graphic" class="hidden px-3.5 pt-3 pb-1 flex items-center justify-center bg-gradient-to-b from-amber-950/40 to-transparent"></div>
       <div id="event-modal-body" class="p-3.5 text-xs text-stone-200 space-y-2.5 max-h-[60vh] overflow-y-auto leading-relaxed"></div>
       <div id="event-modal-actions" class="p-3 bg-stone-950 border-t border-stone-800 flex flex-wrap gap-2"></div>
     </div>
@@ -1560,9 +1561,27 @@ function enqueueCenterEvent(evt) {
       ? evt.actions
       : [{ label: '確認知悉', style: 'primary', handler: () => dismissCurrentCenterEvent() }],
     onClose: typeof evt.onClose === 'function' ? evt.onClose : null,
-    skippable: evt.skippable !== false
+    skippable: evt.skippable !== false,
+    icon: evt.icon || null,
+    portrait: evt.portrait || null
   });
   flushCenterEventQueue();
+}
+
+function pickEventIcon(evt) {
+  if (evt.icon) return evt.icon;
+  const t = `${evt.badge || ''} ${evt.title || ''}`;
+  const rules = [
+    [/攻城|強攻|攻克/, '⚔️'], [/守城|守將|防務|堅守/, '🛡️'], [/招降|歸降|歸附|歸順/, '🕊️'],
+    [/勸降|拒絕/, '💬'], [/補給/, '📦'], [/拜將|點將|招募|延攬|登壇/, '🚩'],
+    [/軍援/, '🃏'], [/結算|徵稅|晉升/, '📊'], [/城防|擴建|整修|內政/, '🧱'],
+    [/巡查/, '🔍'], [/情報/, '🗺️'], [/佔領|奪佔/, '🏴'], [/犒賞/, '🪙'],
+    [/離心|離去|動盪/, '💔'], [/忠誠/, '❤️'], [/買路|借道|賠償/, '💸'],
+    [/行軍|經過/, '🧭'], [/不足|限制|無法|未果/, '⚠️'], [/巡視|自家|轄區/, '🏰'],
+    [/開戰|開局/, '🎌'], [/軍情|密訪|操演|豐收|搶運|事件/, '⚡']
+  ];
+  for (const [re, ic] of rules) { if (re.test(t)) return ic; }
+  return '⚔️';
 }
 
 function flushCenterEventQueue() {
@@ -1581,6 +1600,16 @@ function flushCenterEventQueue() {
   document.getElementById('event-modal-badge').textContent = activeCenterEvent.badge;
   document.getElementById('event-modal-title').textContent = activeCenterEvent.title;
   document.getElementById('event-modal-body').innerHTML = activeCenterEvent.bodyHtml;
+
+  const graphicEl = document.getElementById('event-modal-graphic');
+  if (graphicEl) {
+    graphicEl.classList.remove('hidden');
+    if (activeCenterEvent.portrait) {
+      graphicEl.innerHTML = `<div class="w-24 h-24 rounded-2xl overflow-hidden border-2 border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.45)] shrink-0">${getWarlordPortraitSVG(activeCenterEvent.portrait)}</div>`;
+    } else {
+      graphicEl.innerHTML = `<div class="text-[56px] leading-none drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]">${pickEventIcon(activeCenterEvent)}</div>`;
+    }
+  }
 
   const qInd = document.getElementById('event-queue-indicator');
   if (qInd) {
@@ -3521,6 +3550,7 @@ function recruitGeneral(genId) {
 
     enqueueCenterEvent({
       actorName: `${f.short}・真人`, actorColor: f.color, badge: '點將台滿額退回',
+      portrait: gen, icon: '🚩',
       title: '本次點將招募滿 2 人・返回主棋盤',
       bodyHtml: `
         <p>本次進場已招募滿 <span class="text-amber-300 font-bold">2 位</span>名將，系統已自動結束本次點將並返回主戰局：</p>
@@ -3668,8 +3698,13 @@ function rewardGeneralLoyalty(genId) {
   checkGeneralLevelUp(gen);
   addBattleLog(`🪙【犒賞三軍】${f.short}撥付 💰300 銀元犒賞「${gen.name}」，忠誠度由 ${oldLoy} 提升至 ${gen.loyalty}（+25 EXP）！`);
   renderAll();
-  renderGeneralsModal();
   autoSaveGame();
+  closeAllModals();
+  enqueueCenterEvent({
+    actorName: `${f.short}・真人`, actorColor: f.color, badge: '犒賞三軍', title: `犒賞名將：${gen.name}`,
+    portrait: gen, icon: '🪙',
+    bodyHtml: `<p>${f.name} 撥付 <span class="text-amber-300 font-bold">💰300</span> 銀元犒賞「${gen.name}」，忠誠度由 <span class="font-mono">${oldLoy}</span> 提升至 <span class="text-emerald-300 font-bold font-mono">${gen.loyalty}</span>，並獲 +25 經驗（目前 Lv.${gen.level}${getRankTitle(gen.level)}）。</p>`
+  });
 }
 
 function changeGeneralBranch(genId, newBranch) {
@@ -3687,7 +3722,14 @@ function changeGeneralBranch(genId, newBranch) {
   }
   gen.troopType = newBranch;
   gen.troops = Math.min(gen.troops, getGeneralTroopCap(gen));
-  renderAll(); renderGeneralsModal();
+  renderAll();
+  autoSaveGame();
+  closeAllModals();
+  enqueueCenterEvent({
+    actorName: `${f.short}・真人`, actorColor: f.color, badge: '兵科改編', title: `${gen.name} 改編為${TROOP_TYPES[newBranch].name}`,
+    portrait: gen, icon: TROOP_TYPES[newBranch].icon || '🪖',
+    bodyHtml: `<p>「${gen.name}」已改編為 <span class="text-amber-300 font-bold">${TROOP_TYPES[newBranch].icon} ${TROOP_TYPES[newBranch].name}</span>：${TROOP_TYPES[newBranch].desc}（目前帶兵 🪖${gen.troops}／上限 ${getGeneralTroopCap(gen)}）</p>`
+  });
 }
 
 function transferTroopsToGeneral(genId, amount) {
