@@ -347,6 +347,20 @@
     <div id="modal-backdrop" onclick="handleBackdropClick()" class="hidden fixed inset-0 bg-black/75 z-30 backdrop-blur-[1px]"></div>
 
     <!-- CENTRAL INDEPENDENT EVENT POPUP WINDOW (ALL PLAYERS: HUMAN & AI) -->
+    <div id="siege-select-screen" class="hidden fixed inset-0 z-[80] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3">
+      <div class="w-full max-w-lg max-h-[92vh] flex flex-col rounded-2xl border border-amber-700/70 bg-stone-950 shadow-2xl overflow-hidden">
+        <div class="px-4 py-3 bg-gradient-to-r from-rose-950 via-stone-900 to-rose-950 border-b border-amber-800/60 text-center shrink-0">
+          <div class="text-lg font-black text-amber-200 tracking-widest">⚔️ 派將出征</div>
+          <div id="ss-sub" class="text-[11px] text-stone-400 mt-0.5">選擇出征武將</div>
+        </div>
+        <div id="ss-grid" class="flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2"></div>
+        <div class="p-3 border-t border-stone-800 flex items-center gap-3 shrink-0">
+          <span id="ss-count" class="text-xs font-bold text-stone-300"></span>
+          <button type="button" onclick="confirmSiegeSelect()" class="flex-1 py-3 rounded-xl bg-rose-800 hover:bg-rose-700 border border-rose-500 text-rose-100 font-black tracking-widest active:scale-95">⚔️ 出征！</button>
+        </div>
+      </div>
+    </div>
+
     <div id="siege-battle-screen" class="hidden fixed inset-0 z-[70] bg-stone-950 flex flex-col">
       <div class="px-3 pt-3 pb-2 flex items-center justify-between border-b border-amber-800/60 bg-gradient-to-b from-red-950/70 to-transparent">
         <div>
@@ -3125,8 +3139,10 @@ const sbSleep = ms => new Promise(r => setTimeout(r, ms));
 
 function sbBuildUnits(ctx) {
   const { attacker, tile, atkPower, defPower, defenderGens } = ctx;
-  const atkGens = gameState.generals.filter(g => g.faction === attacker.id)
-    .sort((x, y) => (y.cmd + y.val) - (x.cmd + x.val)).slice(0, 3);
+  const atkGens = ctx.atkGens
+    ? ctx.atkGens.slice(0, 3)
+    : gameState.generals.filter(g => g.faction === attacker.id && !g.stationedCityId)
+        .sort((x, y) => (y.cmd + y.val) - (x.cmd + x.val)).slice(0, 3);
   const defGens = (defenderGens || []).slice(0, 3);
   const atkArmyRaw = Math.max(300, attacker.infantry + attacker.specialPool);
   const defWallRaw = Math.max(300, (tile.garrisonTroops || 0) + (tile.defLv || 1) * 350);
@@ -3201,6 +3217,52 @@ function sbFloatDmgUid(uid, dmg) {
   sp.className = 'sb-dmg'; sp.textContent = `-${dmg}`;
   card.appendChild(sp);
   setTimeout(() => sp.remove(), 1000);
+}
+
+let siegeSelectState = null;
+function showSiegeSelectScreen(ctx, onDone, freeGens) {
+  const sorted = [...freeGens].sort((a, b) => (b.cmd + b.val) - (a.cmd + a.val));
+  siegeSelectState = { ctx, onDone, gens: sorted, selected: new Set(sorted.slice(0, 3).map(g => g.id || g.name)) };
+  document.getElementById('ss-sub').textContent = `攻打「${ctx.tile.fullName}」— 點選最多 3 位出征武將（駐守城池的武將無法出征）`;
+  renderSiegeSelect();
+  document.getElementById('siege-select-screen').classList.remove('hidden');
+  sfx('pop');
+}
+function renderSiegeSelect() {
+  const st = siegeSelectState; if (!st) return;
+  document.getElementById('ss-grid').innerHTML = st.gens.map(g => {
+    const key = g.id || g.name;
+    const sel = st.selected.has(key);
+    const tt = TROOP_TYPES[g.troopType] || {};
+    return `<button type="button" onclick="toggleSiegeSelect('${key}')" class="relative text-left p-2 rounded-xl border flex items-center gap-2 transition ${sel ? 'bg-amber-950/70 border-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.45)]' : 'bg-stone-900/90 border-stone-700 opacity-80'}">
+      <span class="w-11 h-11 rounded-lg overflow-hidden border border-amber-700/60 shrink-0 block">${getWarlordPortraitSVG(g)}</span>
+      <span class="min-w-0 flex-1 block">
+        <span class="block text-[12px] font-black text-stone-100 truncate">${g.name} <span class="text-amber-400 font-mono">Lv.${g.level}</span></span>
+        <span class="block text-[9px] text-stone-400 truncate">${tt.icon || ''} ${tt.name || ''}・統 ${g.cmd} 勇 ${g.val}・兵 ${g.troops || 0}</span>
+        <span class="block text-[9px] text-rose-300/90 truncate">${(g.tactic || '').split('：')[0]}</span>
+      </span>
+      ${sel ? '<span class="absolute top-1 right-1.5 text-amber-400 text-sm font-black">✓</span>' : ''}
+    </button>`;
+  }).join('');
+  document.getElementById('ss-count').textContent = `已選 ${st.selected.size} / 3 位`;
+}
+function toggleSiegeSelect(key) {
+  const st = siegeSelectState; if (!st) return;
+  if (st.selected.has(key)) st.selected.delete(key);
+  else {
+    if (st.selected.size >= 3) { sfx('deny'); return; }
+    st.selected.add(key);
+  }
+  sfx('click');
+  renderSiegeSelect();
+}
+function confirmSiegeSelect() {
+  const st = siegeSelectState; if (!st) return;
+  st.ctx.atkGens = st.gens.filter(g => st.selected.has(g.id || g.name));
+  document.getElementById('siege-select-screen').classList.add('hidden');
+  siegeSelectState = null;
+  sfx('battle');
+  showSiegeBattleScreen(st.ctx, st.onDone);
 }
 
 function showSiegeBattleScreen(ctx, onDone) {
@@ -3602,7 +3664,12 @@ function executeSiegeBattle(attacker, tile, diceSummary = '', onTurnSequenceDone
   const defenderFacForBattle = gameState.factions.find(f => f.id === tile.owner);
   const humanInvolved = isHuman || (defenderFacForBattle && defenderFacForBattle.control === 'human');
   if (humanInvolved) {
-    showSiegeBattleScreen({ attacker, tile, atkPower, defPower, finalAtk, defenderGens, atkArmyStart, infLoss, specLoss }, applyOutcome);
+    const bctx = { attacker, tile, atkPower, defPower, finalAtk, defenderGens, atkArmyStart, infLoss, specLoss };
+    if (isHuman) {
+      const freeGens = gameState.generals.filter(g => g.faction === attacker.id && !g.stationedCityId);
+      if (freeGens.length > 0) { showSiegeSelectScreen(bctx, applyOutcome, freeGens); return; }
+    }
+    showSiegeBattleScreen(bctx, applyOutcome);
   } else {
     applyOutcome(finalAtk >= defPower);
   }
