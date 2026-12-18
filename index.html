@@ -2540,6 +2540,7 @@ function confirmCaptureNeutralCity(faction, tile, diceSummary = '', onTurnSequen
       onClose: onTurnSequenceDone
     });
   }
+  checkVictoryCondition();
 }
 
 function calculateFactionAttackPower(faction) {
@@ -2871,6 +2872,7 @@ function executeSiegeBattle(attacker, tile, diceSummary = '', onTurnSequenceDone
       onClose: onTurnSequenceDone
     });
   }
+  checkVictoryCondition();
 }
 
 function executeFrontlineSurrender(attacker, tile, diceSummary = '', onTurnSequenceDone = null) {
@@ -2930,6 +2932,7 @@ function executeFrontlineSurrender(attacker, tile, diceSummary = '', onTurnSeque
       onClose: onTurnSequenceDone
     });
   }
+  checkVictoryCondition();
 }
 
 // ==================== DESIGNATED GENERAL TERRITORY INSPECTION ====================
@@ -4295,6 +4298,65 @@ function renderHistoryModal() {
     : gameState.logs.map(l => `<div class="p-2 rounded-lg bg-stone-950 border border-stone-800 text-stone-200 leading-relaxed">${l}</div>`).join('');
 }
 
+// Save migration: append roster generals missing from old saves
+function migrateMissingGenerals() {
+  if (!gameState || !Array.isArray(gameState.generals)) return [];
+  const existing = new Set(gameState.generals.map(g => g.name));
+  const usedIds = new Set(gameState.generals.map(g => g.id));
+  const missing = build250GeneralDatabase().filter(g => !existing.has(g.name));
+  missing.forEach(g => {
+    let id = g.id; let k = 2;
+    while (usedIds.has(id)) { id = `${g.id}_${k++}`; }
+    g.id = id; usedIds.add(id);
+    gameState.generals.push(g);
+  });
+  return missing;
+}
+
+// Victory check: hegemony at >half of all cities, grand victory at all cities
+function checkVictoryCondition() {
+  if (!gameState) return;
+  const cityTiles = gameState.tiles.filter(t => t.type === 'city' || t.type === 'hq');
+  const total = cityTiles.length;
+  if (total === 0) return;
+  for (const f of gameState.factions) {
+    const cnt = cityTiles.filter(t => t.owner === f.id).length;
+    if (cnt >= total && gameState.victoryDeclared !== f.id) {
+      gameState.victoryDeclared = f.id;
+      const standings = gameState.factions.map(x => {
+        const c = countFactionCities(x.id);
+        const gc = gameState.generals.filter(g => g.faction === x.id).length;
+        return `<div class="flex justify-between p-2 rounded-lg bg-stone-950 border border-stone-800 text-[11px]"><span class="font-bold" style="color:${x.color}">${x.name}</span><span class="font-mono text-stone-200">🏯 ${c} 城・💰${Math.floor(x.funds).toLocaleString()}・🎖️ ${gc} 將</span></div>`;
+      }).join('');
+      addBattleLog(`👑【統一全國】${f.name} 攻佔全部 ${total} 座城池，於第 ${gameState.round} 回合一統天下！`);
+      autoSaveGame();
+      enqueueCenterEvent({
+        actorName: '全國戰區總司令部', actorColor: '#b45309', badge: '統一全國', icon: '👑',
+        title: `${f.name} 一統天下！`,
+        bodyHtml: `<p>${f.name} 已攻佔全部 <span class="text-amber-300 font-bold">${total} 座城池</span>，於第 <span class="text-amber-300 font-bold">${gameState.round} 回合</span>結束軍閥混戰、一統全國！</p><div class="space-y-1.5">${standings}</div><p class="text-[11px] text-stone-400">可選擇繼續自由征戰，或返回陣營選擇重開新局。</p>`,
+        actions: [
+          { label: '👑 繼續自由征戰', style: 'primary', handler: () => dismissCurrentCenterEvent() },
+          { label: '🎌 重開新局', style: 'secondary', handler: () => { dismissCurrentCenterEvent(); returnToFactionSelect(); } }
+        ]
+      });
+      return;
+    }
+    if (cnt > total / 2) {
+      gameState.hegemonyAnnounced = gameState.hegemonyAnnounced || {};
+      if (!gameState.hegemonyAnnounced[f.id]) {
+        gameState.hegemonyAnnounced[f.id] = true;
+        addBattleLog(`🏯【霸業已成】${f.name} 已佔領 ${cnt}/${total} 座城池，版圖過半！`);
+        autoSaveGame();
+        enqueueCenterEvent({
+          actorName: '全國戰區情報處', actorColor: '#b45309', badge: '霸業已成', icon: '🏯',
+          title: `${f.name} 版圖過半！`,
+          bodyHtml: `<p>${f.name} 已佔領 <span class="text-amber-300 font-bold">${cnt} / ${total} 座城池</span>，勢力過半、霸業已成，距離統一全國只剩 ${total - cnt} 城！</p>`
+        });
+      }
+    }
+  }
+}
+
 // Save & Load
 const SAVE_PREFIX = 'warlord_monopoly_save_v16_';
 function autoSaveGame() {
@@ -4352,12 +4414,22 @@ function loadFromSlot(slot) {
         getCityGarrisonGenerals(t);
       }
     });
+    const migratedGenerals = migrateMissingGenerals();
     selectedGeneralsTab = gameState.factions[0].id;
     closeAllModals();
     document.getElementById('startup-screen').classList.add('hidden');
     const gs = document.getElementById('game-screen');
     gs.classList.remove('hidden'); gs.classList.add('flex');
     renderAll(); syncBoardScaleAndStage();
+    if (migratedGenerals.length > 0) {
+      addBattleLog(`🚩【名將補錄】此存檔補入 ${migratedGenerals.length} 位先前未入局的史實名將：${migratedGenerals.map(g => g.name).join('、')}。`);
+      autoSaveGame();
+      enqueueCenterEvent({
+        actorName: '點將台・名冊補錄', actorColor: '#b45309', badge: '存檔名將補錄', icon: '🚩',
+        title: `${migratedGenerals.length} 位名將補入本局！`,
+        bodyHtml: `<p>這份舊存檔建立時名冊尚未齊全，系統已自動補入以下名將（依名冊歸屬加入對應陣營或在野點將池）：</p><div class="p-2.5 rounded-xl bg-amber-950/60 border border-amber-600/70 text-amber-200 font-bold">${migratedGenerals.map(g => g.name).join('、')}</div>`
+      });
+    }
   } catch (err) {}
 }
 function openLoadFromStartup() {
