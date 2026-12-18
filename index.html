@@ -254,6 +254,7 @@
           <button type="button" onclick="openModal('modal-display')" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-stone-200 text-xs active:scale-95" title="版面調整">📐</button>
           <button type="button" onclick="openModal('modal-audit')" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-amber-300 text-xs active:scale-95" title="史實將領清點">📜</button>
           <button type="button" id="btn-sfx" onclick="toggleSfx()" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-amber-300 text-xs active:scale-95" title="音效開關">🔊</button>
+          <button type="button" id="btn-bgm" onclick="toggleBgm()" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-amber-300 text-xs active:scale-95" title="背景音樂開關">🎵</button>
           <button type="button" onclick="openModal('modal-saveload')" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-stone-200 text-xs active:scale-95" title="存讀檔">💾</button>
         </div>
       </div>
@@ -1600,6 +1601,106 @@ function toggleSfx() {
 }
 document.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('button')) sfx('click'); });
 
+
+// ==================== BGM (procedural pentatonic march loop, independent of gameplay) ====================
+let bgmOn = true;
+try { bgmOn = localStorage.getItem('dsd4_bgm_on') !== '0'; } catch (e) {}
+let bgmBus = null, bgmTimer = null, bgmStep = 0, bgmNextTime = 0;
+const BGM_BPM = 92;
+const BGM_MELODY = [
+  62,0,66,69, 0,71,69,66,   67,0,71,74, 0,71,69,67,
+  66,0,69,71, 0,74,71,69,   69,0,66,64, 0,62,64,66,
+  62,0,66,69, 0,71,69,66,   74,0,71,69, 0,67,69,71,
+  69,0,66,64, 62,0,64,66,   62,0,0,69, 0,0,62,0
+];
+const BGM_BARS = [
+  { pad: [62,66,69], bass: 38 }, { pad: [59,62,67], bass: 43 },
+  { pad: [62,66,69], bass: 38 }, { pad: [57,61,64], bass: 45 },
+  { pad: [62,66,69], bass: 38 }, { pad: [59,62,67], bass: 43 },
+  { pad: [57,61,64], bass: 45 }, { pad: [62,66,69], bass: 38 }
+];
+const midiHz = m => 440 * Math.pow(2, (m - 69) / 12);
+function ensureBgmBus() {
+  if (!ensureSfx()) return false;
+  if (!bgmBus) { bgmBus = sfxCtx.createGain(); bgmBus.gain.value = 0.42; bgmBus.connect(sfxCtx.destination); }
+  return true;
+}
+function bgmTone(freq, t, dur, type, vol) {
+  const o = sfxCtx.createOscillator(), g = sfxCtx.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(vol, t + 0.03);
+  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(bgmBus);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+function bgmNoiseHit(t, dur, vol, freq, type) {
+  const len = Math.max(1, Math.floor(sfxCtx.sampleRate * dur));
+  const buf = sfxCtx.createBuffer(1, len, sfxCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = sfxCtx.createBufferSource(); src.buffer = buf;
+  const f = sfxCtx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+  const g = sfxCtx.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(bgmBus);
+  src.start(t);
+}
+function bgmKick(t) {
+  const o = sfxCtx.createOscillator(), g = sfxCtx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(130, t);
+  o.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+  g.gain.setValueAtTime(0.5, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+  o.connect(g); g.connect(bgmBus);
+  o.start(t); o.stop(t + 0.16);
+}
+function bgmScheduleStep(step, t) {
+  const bar = Math.floor(step / 8), s8 = step % 8;
+  const eighth = 60 / BGM_BPM / 2;
+  const barCfg = BGM_BARS[bar];
+  if (s8 === 0) barCfg.pad.forEach(m => bgmTone(midiHz(m), t, eighth * 7.6, 'triangle', 0.045));
+  if (s8 === 0) bgmTone(midiHz(barCfg.bass), t, eighth * 1.7, 'sine', 0.30);
+  if (s8 === 4) bgmTone(midiHz(barCfg.bass + 7), t, eighth * 1.7, 'sine', 0.26);
+  const mel = BGM_MELODY[step];
+  if (mel) {
+    const long = (step >= 56 && s8 === 0);
+    bgmTone(midiHz(mel), t, long ? eighth * 3.6 : eighth * 0.94, 'triangle', 0.16);
+  }
+  if (s8 === 0 || s8 === 4) bgmKick(t);
+  if (s8 === 2 || s8 === 6) bgmNoiseHit(t, 0.07, 0.10, 1800, 'bandpass');
+  bgmNoiseHit(t, 0.03, s8 % 2 === 0 ? 0.028 : 0.05, 7000, 'highpass');
+}
+function bgmScheduler() {
+  while (bgmNextTime < sfxCtx.currentTime + 0.15) {
+    bgmScheduleStep(bgmStep, bgmNextTime);
+    bgmNextTime += 60 / BGM_BPM / 2;
+    bgmStep = (bgmStep + 1) % 64;
+  }
+}
+function startBgm() {
+  if (!bgmOn || bgmTimer) return;
+  if (!ensureBgmBus()) return;
+  bgmStep = 0;
+  bgmNextTime = sfxCtx.currentTime + 0.08;
+  bgmTimer = setInterval(bgmScheduler, 40);
+}
+function stopBgm() {
+  if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+}
+function toggleBgm() {
+  bgmOn = !bgmOn;
+  try { localStorage.setItem('dsd4_bgm_on', bgmOn ? '1' : '0'); } catch (e) {}
+  const bb = document.getElementById('btn-bgm');
+  if (bb) { bb.textContent = bgmOn ? '🎵' : '🔕'; }
+  if (bgmOn) startBgm(); else stopBgm();
+}
+document.addEventListener('pointerdown', () => { if (bgmOn) startBgm(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopBgm();
+  else if (bgmOn) startBgm();
+});
+
 // ==================== 7. GLOBAL STATE & CENTRAL EVENT QUEUE ====================
 let setupConfig = {
   primaryHumanFaction: 'zhili',
@@ -2127,6 +2228,8 @@ function addBattleLog(text) {
 function renderAll() {
   const sfxBtn = document.getElementById('btn-sfx');
   if (sfxBtn) sfxBtn.textContent = sfxMuted ? '🔇' : '🔊';
+  const bgmBtn = document.getElementById('btn-bgm');
+  if (bgmBtn) bgmBtn.textContent = bgmOn ? '🎵' : '🔕';
   if (!gameState) return;
   renderTopHUD();
   render42TileBoard();
