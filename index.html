@@ -185,6 +185,16 @@
       100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
     }
     .center-event-card { animation: popCenterEvent 0.18s ease-out forwards; }
+    @keyframes sbLungeR { 0%{transform:translateX(0)} 40%{transform:translateX(30px)} 100%{transform:translateX(0)} }
+    @keyframes sbLungeL { 0%{transform:translateX(0)} 40%{transform:translateX(-30px)} 100%{transform:translateX(0)} }
+    @keyframes sbShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-4px)} 75%{transform:translateX(4px)} }
+    @keyframes sbDmgFloat { 0%{opacity:0; transform:translateY(6px) scale(.8)} 15%{opacity:1} 100%{opacity:0; transform:translateY(-36px) scale(1.12)} }
+    @keyframes sbFlash { 0%{filter:brightness(2.2)} 100%{filter:brightness(1)} }
+    .sb-lunge-r { animation: sbLungeR .45s ease; }
+    .sb-lunge-l { animation: sbLungeL .45s ease; }
+    .sb-shake { animation: sbShake .4s ease, sbFlash .4s ease; }
+    .sb-dmg { position:absolute; top:2px; left:50%; transform:translateX(-50%); font-weight:900; font-size:17px; color:#fca5a5; text-shadow:0 2px 6px rgba(0,0,0,.85); animation: sbDmgFloat .95s ease forwards; pointer-events:none; z-index:5; white-space:nowrap; }
+    .sb-bar { transition: width .6s ease; }
     .vintage-card { background: linear-gradient(145deg, #292524 0%, #1c1917 100%); border: 1px solid #57534e; border-radius: 12px; }
     .brass-border { border: 1px solid #b45309; box-shadow: inset 0 0 12px rgba(180, 83, 9, 0.16); }
   </style>
@@ -337,6 +347,51 @@
     <div id="modal-backdrop" onclick="handleBackdropClick()" class="hidden fixed inset-0 bg-black/75 z-30 backdrop-blur-[1px]"></div>
 
     <!-- CENTRAL INDEPENDENT EVENT POPUP WINDOW (ALL PLAYERS: HUMAN & AI) -->
+    <div id="siege-battle-screen" class="hidden fixed inset-0 z-[70] bg-stone-950 flex flex-col">
+      <div class="px-3 pt-3 pb-2 flex items-center justify-between border-b border-amber-800/60 bg-gradient-to-b from-red-950/70 to-transparent">
+        <div>
+          <div class="font-serif-tc font-black text-amber-300 text-base" id="sb-title">⚔️ 全軍攻城</div>
+          <div class="text-[11px] text-stone-400" id="sb-subtitle"></div>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] text-stone-400">交鋒</div>
+          <div class="font-black text-amber-200 text-sm" id="sb-wave">第 1 波</div>
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto px-3 py-3 bg-gradient-to-b from-sky-950/50 via-stone-900 to-stone-950">
+        <div class="grid grid-cols-[1fr_auto_1fr] gap-2 items-start max-w-xl mx-auto">
+          <div class="space-y-2">
+            <div class="text-center font-black text-xs py-1 rounded-lg border" id="sb-atk-banner"></div>
+            <div id="sb-atk-cards" class="space-y-2"></div>
+            <div class="p-2 rounded-xl bg-stone-900/90 border border-stone-700">
+              <div class="flex justify-between text-[10px] text-stone-300"><span>⚔️ 攻城戰力</span><span class="font-mono" id="sb-atk-hp-text"></span></div>
+              <div class="h-2.5 mt-1 rounded bg-stone-800 overflow-hidden"><div id="sb-atk-bar" class="sb-bar h-full rounded bg-gradient-to-r from-rose-600 to-rose-400" style="width:100%"></div></div>
+            </div>
+          </div>
+          <div class="pt-16 text-center">
+            <div class="text-2xl">⚔️</div>
+            <div class="text-[10px] text-stone-500 font-black mt-1">VS</div>
+          </div>
+          <div class="space-y-2">
+            <div class="text-center font-black text-xs py-1 rounded-lg border" id="sb-def-banner"></div>
+            <div id="sb-def-cards" class="space-y-2"></div>
+            <div class="p-2 rounded-xl bg-stone-900/90 border border-stone-700">
+              <div class="flex justify-between text-[10px] text-stone-300"><span>🏯 城防戰力</span><span class="font-mono" id="sb-def-hp-text"></span></div>
+              <div class="h-2.5 mt-1 rounded bg-stone-800 overflow-hidden"><div id="sb-def-bar" class="sb-bar h-full rounded bg-gradient-to-r from-sky-600 to-sky-400" style="width:100%"></div></div>
+            </div>
+          </div>
+        </div>
+        <div id="sb-result" class="hidden mt-4 text-center font-serif-tc font-black text-xl"></div>
+      </div>
+      <div class="px-3 py-2 border-t border-stone-800 bg-stone-900/80">
+        <div id="sb-log" class="h-20 overflow-y-auto text-[11px] leading-relaxed text-stone-300 space-y-0.5"></div>
+        <div class="flex gap-2 mt-2">
+          <button type="button" id="sb-skip" onclick="skipSiegeBattle()" class="flex-1 py-2.5 rounded-xl bg-stone-800 border border-stone-600 text-stone-200 font-bold text-xs active:scale-95">⏩ 略過戰鬥</button>
+          <button type="button" id="sb-done" onclick="finishSiegeBattle()" class="hidden flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-700 to-yellow-600 text-stone-950 font-black text-sm active:scale-95">繼續 ▸</button>
+        </div>
+      </div>
+    </div>
+
     <div id="center-event-modal" class="hidden fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[88vw] max-w-[375px] bg-stone-900 border-2 border-amber-500 rounded-2xl shadow-2xl overflow-hidden center-event-card">
       <div class="px-3.5 py-2.5 bg-gradient-to-r from-stone-950 via-amber-950/75 to-stone-950 border-b border-amber-700/70 space-y-1">
         <div class="flex items-center justify-between gap-1.5">
@@ -3056,6 +3111,166 @@ function confirmDefenseAllocationAndFight() {
   }
 }
 
+// ==================== SIEGE BATTLE SCREEN (Nobunaga-style side-vs-side presentation) ====================
+let siegeBattle = null;
+
+function siegeUnitCardHTML(side, gen, subText) {
+  return `<div class="sb-card relative p-1.5 rounded-xl bg-stone-900/90 border border-stone-700 flex items-center gap-2" data-sb-card="${side}">
+    <div class="w-11 h-11 rounded-lg overflow-hidden border border-amber-700/60 shrink-0">${getWarlordPortraitSVG(gen)}</div>
+    <div class="min-w-0 flex-1">
+      <div class="text-[11px] font-black text-stone-100 truncate">${gen.name} <span class="text-amber-400 font-mono">Lv.${gen.level}</span></div>
+      <div class="text-[9px] text-stone-400 truncate">${subText || gen.era || ''}</div>
+      <div class="h-1.5 mt-1 rounded bg-stone-800 overflow-hidden"><div class="sb-bar h-full rounded bg-emerald-500" data-sb-genbar="${side}" style="width:100%"></div></div>
+    </div>
+  </div>`;
+}
+
+function showSiegeBattleScreen(ctx, onDone) {
+  const { attacker, tile, atkPower, defPower, finalAtk, success, defenderGens, atkArmyStart, infLoss, specLoss } = ctx;
+  const defenderFac = gameState.factions.find(f => f.id === tile.owner);
+  const atkGens = gameState.generals.filter(g => g.faction === attacker.id)
+    .sort((a, b) => ((b.cmd + b.val) - (a.cmd + a.val))).slice(0, 3);
+  const defGens = (defenderGens || []).slice(0, 3);
+
+  const atkEnd = success
+    ? Math.max(Math.round(atkPower * 0.2), Math.round(atkPower * Math.min(0.95, Math.max(0.3, 1 - (infLoss + specLoss * 2) / Math.max(1, atkArmyStart)))))
+    : Math.round(atkPower * 0.08);
+  const defEnd = success ? 0 : Math.round(defPower * 0.6);
+  const split3 = total => {
+    const a = Math.round(total * (0.26 + Math.random() * 0.1));
+    const b = Math.round(total * (0.3 + Math.random() * 0.1));
+    return [a, b, Math.max(0, total - a - b)];
+  };
+  siegeBattle = {
+    ctx, onDone, done: false, timers: [],
+    atkHp: atkPower, defHp: defPower, atkMax: atkPower, defMax: defPower,
+    defDmgs: split3(defPower - defEnd), atkDmgs: split3(atkPower - atkEnd), wave: 0
+  };
+
+  document.getElementById('sb-title').textContent = `⚔️ 全軍攻城・${tile.fullName}`;
+  document.getElementById('sb-subtitle').textContent = `${attacker.name} 攻 ${atkPower}（實戰 ${finalAtk}） vs ${defenderFac ? defenderFac.name : ''} 守 ${defPower}｜城防 Lv.${tile.defLv}・守軍 ${tile.garrisonTroops}`;
+  const ab = document.getElementById('sb-atk-banner');
+  ab.textContent = `${attacker.name}（攻方）`;
+  ab.style.background = attacker.color + '33'; ab.style.borderColor = attacker.color; ab.style.color = '#fde68a';
+  const db = document.getElementById('sb-def-banner');
+  db.textContent = `${defenderFac ? defenderFac.name : '守軍'}（守方）`;
+  db.style.background = (defenderFac ? defenderFac.color : '#78716c') + '33'; db.style.borderColor = defenderFac ? defenderFac.color : '#78716c'; db.style.color = '#bae6fd';
+  document.getElementById('sb-atk-cards').innerHTML = atkGens.length > 0
+    ? atkGens.map(g => siegeUnitCardHTML('atk', g, `${TROOP_TYPES[g.troopType] ? TROOP_TYPES[g.troopType].name : ''}・兵 ${Math.round(g.troops || 0)}`)).join('')
+    : '<div data-sb-card="atk" class="relative p-2 rounded-xl bg-stone-900/90 border border-stone-700 text-[11px] text-stone-400 text-center">攻方軍團直屬部隊</div>';
+  document.getElementById('sb-def-cards').innerHTML = defGens.length > 0
+    ? defGens.map(g => siegeUnitCardHTML('def', g, `${TROOP_TYPES[g.troopType] ? TROOP_TYPES[g.troopType].name : ''}・兵 ${Math.round(g.troops || 0)}`)).join('')
+    : `<div data-sb-card="def" class="relative p-2 rounded-xl bg-stone-900/90 border border-stone-700 text-[11px] text-stone-300 text-center">🏯 城防守軍 ${tile.garrisonTroops} 人據城死守</div>`;
+  document.getElementById('sb-log').innerHTML = '';
+  document.getElementById('sb-result').classList.add('hidden');
+  document.getElementById('sb-done').classList.add('hidden');
+  document.getElementById('sb-skip').classList.remove('hidden');
+  document.getElementById('sb-wave').textContent = '第 1 波';
+  updateSiegeBattleBars();
+  document.getElementById('siege-battle-screen').classList.remove('hidden');
+  sbLog(`⚔️ ${attacker.short} 全軍壓上，強攻「${tile.fullName}」！`);
+  siegeBattle.timers.push(setTimeout(() => runSiegeWave(), 500));
+}
+
+function sbLog(text) {
+  const el = document.getElementById('sb-log');
+  if (!el) return;
+  el.innerHTML += `<div>${text}</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+function updateSiegeBattleBars() {
+  if (!siegeBattle) return;
+  const aPct = Math.max(0, siegeBattle.atkHp / Math.max(1, siegeBattle.atkMax) * 100);
+  const dPct = Math.max(0, siegeBattle.defHp / Math.max(1, siegeBattle.defMax) * 100);
+  document.getElementById('sb-atk-bar').style.width = aPct + '%';
+  document.getElementById('sb-def-bar').style.width = dPct + '%';
+  document.getElementById('sb-atk-hp-text').textContent = `${Math.max(0, Math.round(siegeBattle.atkHp))} / ${siegeBattle.atkMax}`;
+  document.getElementById('sb-def-hp-text').textContent = `${Math.max(0, Math.round(siegeBattle.defHp))} / ${siegeBattle.defMax}`;
+  document.querySelectorAll('[data-sb-genbar="atk"]').forEach(b => b.style.width = aPct + '%');
+  document.querySelectorAll('[data-sb-genbar="def"]').forEach(b => b.style.width = dPct + '%');
+}
+function sbFloatDmg(side, dmg) {
+  const cards = document.querySelectorAll(`[data-sb-card="${side}"]`);
+  const card = cards.length > 0 ? cards[Math.floor(Math.random() * cards.length)] : null;
+  if (!card) return;
+  card.classList.remove('sb-shake'); void card.offsetWidth; card.classList.add('sb-shake');
+  const sp = document.createElement('span');
+  sp.className = 'sb-dmg'; sp.textContent = `-${dmg}`;
+  card.appendChild(sp);
+  setTimeout(() => sp.remove(), 1000);
+}
+function sbLunge(side) {
+  const cards = document.querySelectorAll(`[data-sb-card="${side}"]`);
+  if (cards.length === 0) return;
+  const card = cards[Math.floor(Math.random() * cards.length)];
+  const cls = side === 'atk' ? 'sb-lunge-r' : 'sb-lunge-l';
+  card.classList.remove(cls); void card.offsetWidth; card.classList.add(cls);
+}
+function runSiegeWave() {
+  if (!siegeBattle || siegeBattle.done) return;
+  const B = siegeBattle;
+  const i = B.wave;
+  if (i >= 3) { endSiegeBattle(); return; }
+  document.getElementById('sb-wave').textContent = `第 ${i + 1} 波`;
+  const dDmg = B.defDmgs[i], aDmg = B.atkDmgs[i];
+  sbLunge('atk');
+  B.timers.push(setTimeout(() => {
+    if (!siegeBattle || siegeBattle.done) return;
+    B.defHp = Math.max(0, B.defHp - dDmg);
+    sbFloatDmg('def', dDmg); sfx('step');
+    sbLog(`💥 第 ${i + 1} 波：攻方砲火齊轟，守軍戰力 <b class="text-rose-300">-${dDmg}</b>`);
+    updateSiegeBattleBars();
+  }, 260));
+  B.timers.push(setTimeout(() => {
+    if (!siegeBattle || siegeBattle.done) return;
+    sbLunge('def');
+    B.timers.push(setTimeout(() => {
+      if (!siegeBattle || siegeBattle.done) return;
+      B.atkHp = Math.max(0, B.atkHp - aDmg);
+      sbFloatDmg('atk', aDmg); sfx('step');
+      sbLog(`🛡️ 守軍反擊：攻方戰力 <b class="text-sky-300">-${aDmg}</b>`);
+      updateSiegeBattleBars();
+      B.wave++;
+      B.timers.push(setTimeout(() => runSiegeWave(), 300));
+    }, 260));
+  }, 780));
+}
+function endSiegeBattle() {
+  if (!siegeBattle) return;
+  const B = siegeBattle;
+  B.atkHp = B.ctx.success ? Math.max(Math.round(B.atkMax * 0.2), B.atkMax - B.atkDmgs.reduce((a, b) => a + b, 0)) : Math.round(B.atkMax * 0.08);
+  B.defHp = B.ctx.success ? 0 : Math.round(B.defMax * 0.6);
+  updateSiegeBattleBars();
+  const res = document.getElementById('sb-result');
+  res.classList.remove('hidden');
+  if (B.ctx.success) {
+    res.innerHTML = `<span class="text-rose-400">🏴 城破！</span> <span class="text-amber-300">${B.ctx.tile.fullName} 攻克！</span>`;
+    sbLog(`🏴 守軍戰力歸零，「${B.ctx.tile.fullName}」城破！`);
+    sfx('fanfare');
+  } else {
+    res.innerHTML = `<span class="text-sky-300">🛡️ ${B.ctx.tile.fullName} 堅守不破！</span>`;
+    sbLog(`🛡️ 攻方力竭退兵，「${B.ctx.tile.fullName}」守住了！`);
+    sfx('deny');
+  }
+  document.getElementById('sb-skip').classList.add('hidden');
+  document.getElementById('sb-done').classList.remove('hidden');
+}
+function skipSiegeBattle() {
+  if (!siegeBattle) return;
+  siegeBattle.timers.forEach(t => clearTimeout(t));
+  siegeBattle.timers = [];
+  endSiegeBattle();
+}
+function finishSiegeBattle() {
+  if (!siegeBattle || siegeBattle.done) return;
+  siegeBattle.done = true;
+  siegeBattle.timers.forEach(t => clearTimeout(t));
+  document.getElementById('siege-battle-screen').classList.add('hidden');
+  const cb = siegeBattle.onDone;
+  siegeBattle = null;
+  if (typeof cb === 'function') cb();
+}
+
 function executeSiegeBattle(attacker, tile, diceSummary = '', onTurnSequenceDone = null) {
   sfx('battle');
   const isHuman = attacker.control === 'human';
@@ -3065,12 +3280,14 @@ function executeSiegeBattle(attacker, tile, diceSummary = '', onTurnSequenceDone
   const defPower = calculateCityDefensePower(tile);
   const finalAtk = Math.round(atkPower * (0.88 + Math.random() * 0.26));
 
+  const atkArmyStart = attacker.infantry + attacker.specialPool;
   const infLoss = Math.min(attacker.infantry, Math.round(180 + defPower * 0.12));
   const specLoss = Math.min(attacker.specialPool, Math.round(25 + defPower * 0.02));
   attacker.infantry -= infLoss; attacker.specialPool -= specLoss;
 
   const defenderGens = getCityGarrisonGenerals(tile);
 
+  const applyOutcome = () => {
   if (finalAtk >= defPower) {
     tile.owner = attacker.id;
     tile.garrisonTroops = Math.max(100, Math.floor(tile.garrisonTroops * 0.35));
@@ -3123,6 +3340,15 @@ function executeSiegeBattle(attacker, tile, diceSummary = '', onTurnSequenceDone
     });
   }
   checkVictoryCondition();
+  };
+
+  const defenderFacForBattle = gameState.factions.find(f => f.id === tile.owner);
+  const humanInvolved = isHuman || (defenderFacForBattle && defenderFacForBattle.control === 'human');
+  if (humanInvolved) {
+    showSiegeBattleScreen({ attacker, tile, atkPower, defPower, finalAtk, success: finalAtk >= defPower, defenderGens, atkArmyStart, infLoss, specLoss }, applyOutcome);
+  } else {
+    applyOutcome();
+  }
 }
 
 function executeFrontlineSurrender(attacker, tile, diceSummary = '', onTurnSequenceDone = null) {
