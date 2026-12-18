@@ -253,6 +253,7 @@
           <button type="button" onclick="openModal('modal-history')" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-amber-200 text-xs active:scale-95" title="戰報紀錄">📰</button>
           <button type="button" onclick="openModal('modal-display')" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-stone-200 text-xs active:scale-95" title="版面調整">📐</button>
           <button type="button" onclick="openModal('modal-audit')" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-amber-300 text-xs active:scale-95" title="史實將領清點">📜</button>
+          <button type="button" id="btn-sfx" onclick="toggleSfx()" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-amber-300 text-xs active:scale-95" title="音效開關">🔊</button>
           <button type="button" onclick="openModal('modal-saveload')" class="p-1.5 rounded-lg bg-stone-800 border border-stone-700 text-stone-200 text-xs active:scale-95" title="存讀檔">💾</button>
         </div>
       </div>
@@ -1531,6 +1532,74 @@ const BOARD_42_TILES = [
   { id: 41, tileLabel: '漢陽兵工廠', fullName: '漢陽兵工廠',         type: 'supply',       desc: '兵工廠直撥軍費 💰350、油料 🛢️200 與特種兵 ⚡60' }
 ];
 
+// ==================== SFX (WebAudio synthesized, no audio files) ====================
+let sfxCtx = null, sfxMaster = null;
+let sfxMuted = false;
+try { sfxMuted = localStorage.getItem('dsd4_sfx_muted') === '1'; } catch (e) {}
+function ensureSfx() {
+  if (sfxCtx) { if (sfxCtx.state === 'suspended') sfxCtx.resume(); return true; }
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    sfxCtx = new AC();
+    sfxMaster = sfxCtx.createGain();
+    sfxMaster.gain.value = 0.16;
+    sfxMaster.connect(sfxCtx.destination);
+    return true;
+  } catch (e) { return false; }
+}
+function sfxTone(freq, dur, type, vol, delay, slideTo) {
+  if (!ensureSfx()) return;
+  const t0 = sfxCtx.currentTime + (delay || 0);
+  const o = sfxCtx.createOscillator(), g = sfxCtx.createGain();
+  o.type = type || 'sine';
+  o.frequency.setValueAtTime(freq, t0);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(vol || 0.5, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g); g.connect(sfxMaster);
+  o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function sfxNoise(dur, vol, delay) {
+  if (!ensureSfx()) return;
+  const t0 = sfxCtx.currentTime + (delay || 0);
+  const len = Math.floor(sfxCtx.sampleRate * dur);
+  const buf = sfxCtx.createBuffer(1, len, sfxCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = sfxCtx.createBufferSource(); src.buffer = buf;
+  const f = sfxCtx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900;
+  const g = sfxCtx.createGain(); g.gain.value = vol || 0.5;
+  src.connect(f); f.connect(g); g.connect(sfxMaster);
+  src.start(t0);
+}
+function sfx(name) {
+  if (sfxMuted) return;
+  try {
+    switch (name) {
+      case 'click': sfxTone(620, 0.05, 'square', 0.16); break;
+      case 'dice': for (let i = 0; i < 6; i++) sfxTone(280 + Math.random() * 320, 0.03, 'square', 0.18, i * 0.055); break;
+      case 'step': sfxTone(205, 0.045, 'sine', 0.4); break;
+      case 'coin': sfxTone(988, 0.07, 'sine', 0.5); sfxTone(1319, 0.13, 'sine', 0.5, 0.07); break;
+      case 'battle': sfxTone(150, 0.35, 'sawtooth', 0.6, 0, 55); sfxNoise(0.3, 0.45); break;
+      case 'fanfare': [523, 659, 784, 1047].forEach((fq, i) => sfxTone(fq, 0.17, 'triangle', 0.6, i * 0.11)); break;
+      case 'chime': sfxTone(880, 0.1, 'sine', 0.5); sfxTone(1175, 0.17, 'sine', 0.5, 0.09); break;
+      case 'deny': sfxTone(170, 0.16, 'sawtooth', 0.35, 0, 115); break;
+      case 'upgrade': [440, 554, 659].forEach((fq, i) => sfxTone(fq, 0.1, 'triangle', 0.5, i * 0.07)); break;
+      case 'pop': default: sfxTone(420, 0.07, 'sine', 0.4, 0, 660); break;
+    }
+  } catch (e) {}
+}
+function toggleSfx() {
+  sfxMuted = !sfxMuted;
+  try { localStorage.setItem('dsd4_sfx_muted', sfxMuted ? '1' : '0'); } catch (e) {}
+  const sb = document.getElementById('btn-sfx');
+  if (sb) sb.textContent = sfxMuted ? '🔇' : '🔊';
+  if (!sfxMuted) sfx('chime');
+}
+document.addEventListener('click', (e) => { if (e.target && e.target.closest && e.target.closest('button')) sfx('click'); });
+
 // ==================== 7. GLOBAL STATE & CENTRAL EVENT QUEUE ====================
 let setupConfig = {
   primaryHumanFaction: 'zhili',
@@ -1639,6 +1708,7 @@ function flushCenterEventQueue() {
   if (currentModalId || activeCenterEvent || eventQueue.length === 0) return;
 
   activeCenterEvent = eventQueue.shift();
+  sfx(activeCenterEvent.sfx || 'pop');
   const modalEl = document.getElementById('center-event-modal');
   const backdropEl = document.getElementById('modal-backdrop');
   if (!modalEl || !backdropEl) { activeCenterEvent = null; return; }
@@ -2055,6 +2125,8 @@ function addBattleLog(text) {
 
 // ==================== 10. HUD & 42-TILE RING BOARD RENDERING ====================
 function renderAll() {
+  const sfxBtn = document.getElementById('btn-sfx');
+  if (sfxBtn) sfxBtn.textContent = sfxMuted ? '🔇' : '🔊';
   if (!gameState) return;
   renderTopHUD();
   render42TileBoard();
@@ -2298,6 +2370,7 @@ function animateFactionHeadWalk(faction, steps, onWalkCompleted) {
   const stepTimer = setInterval(() => {
     faction.pos = (faction.pos + 1) % 42;
     stepCount++;
+    sfx('step');
     renderTopHUD();
     render42TileBoard();
 
@@ -2322,6 +2395,7 @@ function handleMainAction() {
 function rollDiceAndMove() {
   const f = getActiveFaction();
   if (!f || isRollingDice) return;
+  sfx('dice');
 
   const d1 = Math.floor(Math.random() * 6) + 1;
   const d2 = Math.floor(Math.random() * 6) + 1;
@@ -2627,6 +2701,7 @@ function calculateSurrenderProbability(attacker, tile) {
 
 // ==================== PRE-BATTLE DEFENSE TROOP ALLOCATION (HUMAN DEFENDER) ====================
 function promptHumanDefenseAllocation(attacker, tile, attackMode, diceSummary, onTurnSequenceDone) {
+  sfx('battle');
   const defenderFac = gameState.factions.find(x => x.id === tile.owner);
   if (!defenderFac) {
     if (attackMode === 'siege') executeSiegeBattle(attacker, tile, diceSummary, onTurnSequenceDone);
@@ -2846,6 +2921,7 @@ function confirmDefenseAllocationAndFight() {
 }
 
 function executeSiegeBattle(attacker, tile, diceSummary = '', onTurnSequenceDone = null) {
+  sfx('battle');
   const isHuman = attacker.control === 'human';
   const actorBadge = `${attacker.short}・${isHuman ? '真人' : 'AI'}`;
   const defenderMeta = getFactionMeta(tile.owner);
@@ -2944,6 +3020,7 @@ function executeFrontlineSurrender(attacker, tile, diceSummary = '', onTurnSeque
       }
     });
 
+    sfx('chime');
     const msg = `陣前招降成功（成功率 ${Math.round(prob * 100)}%）！「${tile.fullName}」開城歸附 ${attacker.short}，全軍將領經驗 +180！${defectedName}`;
     addBattleLog(`🕊️【陣前招降】${msg}`);
     renderAll(); autoSaveGame();
@@ -3299,7 +3376,7 @@ function processEndOfRoundEconomyAndCards() {
 
   enqueueCenterEvent({
     actorName: '全國戰區總結算', actorColor: '#b45309',
-    badge: `回合結算・進入第 ${gameState.round} 回合`,
+    badge: `回合結算・進入第 ${gameState.round} 回合`, sfx: 'coin',
     title: '各防區徵稅與 30%／70% 徵兵結算',
     bodyHtml: `${aidHtml}${defectionHtml}${promoHtml}<div class="space-y-1.5">${summaryLines.join('')}</div>`
   });
@@ -3556,6 +3633,7 @@ function renderRecruitModal() {
 }
 
 function recruitGeneral(genId) {
+  sfx('chime');
   const f = getActiveFaction();
   if (!f || !recruitVisitSession.active) return;
   if (recruitVisitSession.recruitedIds.includes(genId) || recruitVisitSession.recruitedIds.length >= 2) return;
@@ -3931,6 +4009,7 @@ function renderCitiesModal() {
 }
 
 function upgradeCityDef(cityId) {
+  sfx('upgrade');
   const f = getActiveFaction();
   const city = gameState.tiles[cityId];
   if (!f || !city || city.owner !== f.id || city.defLv >= 10) return;
@@ -4018,6 +4097,7 @@ function upgradeOwnCityDefenseAction(cityId, source = 'landing') {
 }
 
 function upgradeCityFacility(cityId, key) {
+  sfx('upgrade');
   const f = getActiveFaction();
   const city = gameState.tiles[cityId];
   if (!f || !city || city.owner !== f.id || (city[key] || 1) >= 5) return;
@@ -4373,7 +4453,7 @@ function checkVictoryCondition() {
       addBattleLog(`👑【統一全國】${f.name} 攻佔全部 ${total} 座城池，於第 ${gameState.round} 回合一統天下！`);
       autoSaveGame();
       enqueueCenterEvent({
-        actorName: '全國戰區總司令部', actorColor: '#b45309', badge: '統一全國', icon: '👑',
+        actorName: '全國戰區總司令部', actorColor: '#b45309', badge: '統一全國', icon: '👑', sfx: 'fanfare',
         title: `${f.name} 一統天下！`,
         bodyHtml: `<p>${f.name} 已攻佔全部 <span class="text-amber-300 font-bold">${total} 座城池</span>，於第 <span class="text-amber-300 font-bold">${gameState.round} 回合</span>結束軍閥混戰、一統全國！</p><div class="space-y-1.5">${standings}</div><p class="text-[11px] text-stone-400">可選擇繼續自由征戰，或返回陣營選擇重開新局。</p>`,
         actions: [
@@ -4390,7 +4470,7 @@ function checkVictoryCondition() {
         addBattleLog(`🏯【霸業已成】${f.name} 已佔領 ${cnt}/${total} 座城池，版圖過半！`);
         autoSaveGame();
         enqueueCenterEvent({
-          actorName: '全國戰區情報處', actorColor: '#b45309', badge: '霸業已成', icon: '🏯',
+          actorName: '全國戰區情報處', actorColor: '#b45309', badge: '霸業已成', icon: '🏯', sfx: 'chime',
           title: `${f.name} 版圖過半！`,
           bodyHtml: `<p>${f.name} 已佔領 <span class="text-amber-300 font-bold">${cnt} / ${total} 座城池</span>，勢力過半、霸業已成，距離統一全國只剩 ${total - cnt} 城！</p>`
         });
@@ -4467,7 +4547,7 @@ function loadFromSlot(slot) {
       addBattleLog(`🚩【名將補錄】此存檔補入 ${migratedGenerals.length} 位先前未入局的史實名將：${migratedGenerals.map(g => g.name).join('、')}。`);
       autoSaveGame();
       enqueueCenterEvent({
-        actorName: '點將台・名冊補錄', actorColor: '#b45309', badge: '存檔名將補錄', icon: '🚩',
+        actorName: '點將台・名冊補錄', actorColor: '#b45309', badge: '存檔名將補錄', icon: '🚩', sfx: 'chime',
         title: `${migratedGenerals.length} 位名將補入本局！`,
         bodyHtml: `<p>這份舊存檔建立時名冊尚未齊全，系統已自動補入以下名將（依名冊歸屬加入對應陣營或在野點將池）：</p><div class="p-2.5 rounded-xl bg-amber-950/60 border border-amber-600/70 text-amber-200 font-bold">${migratedGenerals.map(g => g.name).join('、')}</div>`
       });
