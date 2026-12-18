@@ -1072,11 +1072,11 @@ const PAINTED_PORTRAITS={
 };
 function getWarlordPortraitSVG(gen) {
   if (!gen) return '';
-  if (gen.customPortrait) {
   const _painted = PAINTED_PORTRAITS[gen.name];
   if (_painted) {
     return `<img src="${_painted}" alt="${gen.name || '將領'}" class="w-full h-full object-cover" />`;
   }
+  if (gen.customPortrait) {
     return `<img src="${gen.customPortrait}" alt="${gen.name || '將領'}" class="w-full h-full object-cover" />`;
   }
   const spec = { ...DEFAULT_ATTIRE, ...(gen.attire || {}) };
