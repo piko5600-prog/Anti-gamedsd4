@@ -3141,7 +3141,7 @@ function sbBuildUnits(ctx) {
   const { attacker, tile, atkPower, defPower, defenderGens } = ctx;
   const atkGens = ctx.atkGens
     ? ctx.atkGens.slice(0, 3)
-    : gameState.generals.filter(g => g.faction === attacker.id && !g.stationedCityId)
+    : gameState.generals.filter(g => g.faction === attacker.id && (g.stationedCityId === null || g.stationedCityId === undefined))
         .sort((x, y) => (y.cmd + y.val) - (x.cmd + x.val)).slice(0, 3);
   const defGens = (defenderGens || []).slice(0, 3);
   const atkArmyRaw = Math.max(300, attacker.infantry + attacker.specialPool);
@@ -3666,7 +3666,7 @@ function executeSiegeBattle(attacker, tile, diceSummary = '', onTurnSequenceDone
   if (humanInvolved) {
     const bctx = { attacker, tile, atkPower, defPower, finalAtk, defenderGens, atkArmyStart, infLoss, specLoss };
     if (isHuman) {
-      const freeGens = gameState.generals.filter(g => g.faction === attacker.id && !g.stationedCityId);
+      const freeGens = gameState.generals.filter(g => g.faction === attacker.id && (g.stationedCityId === null || g.stationedCityId === undefined));
       if (freeGens.length > 0) { showSiegeSelectScreen(bctx, applyOutcome, freeGens); return; }
     }
     showSiegeBattleScreen(bctx, applyOutcome);
