@@ -1784,7 +1784,9 @@ function enqueueCenterEvent(evt) {
     onClose: typeof evt.onClose === 'function' ? evt.onClose : null,
     skippable: evt.skippable !== false,
     icon: evt.icon || null,
-    portrait: evt.portrait || null
+    portrait: evt.portrait || null,
+    sfx: evt.sfx || null,
+    graphic: evt.graphic || null
   });
   flushCenterEventQueue();
 }
@@ -1803,6 +1805,35 @@ function pickEventIcon(evt) {
   ];
   for (const [re, ic] of rules) { if (re.test(t)) return ic; }
   return '⚔️';
+}
+
+function crossedFlagsSVG() {
+  let rays = '';
+  for (let i = 0; i < 12; i++) {
+    rays += `<path d="M61 16.8 L63.1 23.4 L58.9 23.4 Z" transform="rotate(${i * 30} 61 25)"/>`;
+  }
+  return `<svg width="168" height="118" viewBox="0 0 200 130" xmlns="http://www.w3.org/2000/svg" class="drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]">
+  <g transform="rotate(-16 100 124)">
+    <line x1="100" y1="124" x2="100" y2="12" stroke="#9ca3af" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="100" cy="11" r="3.4" fill="#f59e0b"/>
+    <g>
+      <rect x="47" y="15" width="53" height="36" fill="#E2231A" stroke="#7f1d1d" stroke-width="0.8"/>
+      <rect x="47" y="15" width="26.5" height="18" fill="#000095"/>
+      <g fill="#ffffff">${rays}<circle cx="61" cy="25" r="3.1"/></g>
+    </g>
+  </g>
+  <g transform="rotate(16 100 124)">
+    <line x1="100" y1="124" x2="100" y2="12" stroke="#9ca3af" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="100" cy="11" r="3.4" fill="#f59e0b"/>
+    <g stroke="#57534e" stroke-width="0.5">
+      <rect x="100" y="15" width="53" height="7.2" fill="#DE2910"/>
+      <rect x="100" y="22.2" width="53" height="7.2" fill="#FFDE00"/>
+      <rect x="100" y="29.4" width="53" height="7.2" fill="#0033A0"/>
+      <rect x="100" y="36.6" width="53" height="7.2" fill="#FFFFFF"/>
+      <rect x="100" y="43.8" width="53" height="7.2" fill="#111111"/>
+    </g>
+  </g>
+</svg>`;
 }
 
 function flushCenterEventQueue() {
@@ -1826,7 +1857,9 @@ function flushCenterEventQueue() {
   const graphicEl = document.getElementById('event-modal-graphic');
   if (graphicEl) {
     graphicEl.classList.remove('hidden');
-    if (activeCenterEvent.portrait) {
+    if (activeCenterEvent.graphic === 'crossed-flags') {
+      graphicEl.innerHTML = crossedFlagsSVG();
+    } else if (activeCenterEvent.portrait) {
       graphicEl.innerHTML = `<div class="w-24 h-24 rounded-2xl overflow-hidden border-2 border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.45)] shrink-0">${getWarlordPortraitSVG(activeCenterEvent.portrait)}</div>`;
     } else {
       graphicEl.innerHTML = `<div class="text-[56px] leading-none drop-shadow-[0_4px_10px_rgba(0,0,0,0.6)]">${pickEventIcon(activeCenterEvent)}</div>`;
@@ -2130,7 +2163,7 @@ function startNewCampaign() {
   enqueueCenterEvent({
     actorName: `${factions[0].short}・真人首發`,
     actorColor: factions[0].color,
-    badge: '開戰通電・第 1 回合',
+    badge: '開戰通電・第 1 回合', graphic: 'crossed-flags',
     title: `${factions[0].name} 率先發兵！`,
     bodyHtml: `
       <p>軍閥混戰時期戰幕拉開！四大陣營起始軍費統一為 <span class="text-amber-300 font-bold">💰100,000</span>，您主控的 <span class="text-amber-300 font-bold">${factions[0].name}</span> 排在每回合<span class="text-amber-300 font-bold">第 1 順位</span>最先行動。</p>
