@@ -1,5 +1,5 @@
 // 大時代的故事：民國軍閥大富翁 — 離線快取
-const CACHE_NAME = 'warlord-monopoly-v3';
+const CACHE_NAME = 'warlord-monopoly-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
