@@ -1,5 +1,5 @@
 // 大時代的故事：民國軍閥大富翁 — 離線快取
-const CACHE_NAME = 'warlord-monopoly-v6';
+const CACHE_NAME = 'warlord-monopoly-v7';
 const NAV_TIMEOUT_MS = 2500;
 const NAV_NOCACHE_TIMEOUT_MS = 20000;
 const FALLBACK_HTML = '<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>fallback</title></head>'
@@ -24,6 +24,11 @@ self.addEventListener('install', (event) => {
         try { await cache.add('https://cdn.tailwindcss.com'); } catch (e) {}
       })
       .then(() => self.skipWaiting())
+  );
+  // 漸進載入資源（頭像／BGM）背景預快取：與核心分開，慢速下載不拖累核心安裝，失敗也不影響；
+  // 確保第一次連網開啟後，離線也能看到頭像與音樂。
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.add('./assets.js')).catch(() => {})
   );
 });
 
