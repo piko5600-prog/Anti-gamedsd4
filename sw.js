@@ -1,5 +1,5 @@
 // 大時代的故事：民國軍閥大富翁 — 離線快取
-const CACHE_NAME = 'warlord-monopoly-v7';
+const CACHE_NAME = 'warlord-monopoly-v8';
 const NAV_TIMEOUT_MS = 2500;
 const NAV_NOCACHE_TIMEOUT_MS = 20000;
 const FALLBACK_HTML = '<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>fallback</title></head>'
@@ -20,8 +20,7 @@ const CORE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then(async (cache) => { await cache.addAll(CORE_ASSETS); // 外部 CDN 一併預快取，離線首次開啟版面才不會跑掉（失敗不影響安裝）
-        try { await cache.add('https://cdn.tailwindcss.com'); } catch (e) {}
+      .then(async (cache) => { await cache.addAll(CORE_ASSETS); // 樣式已全內嵌於 index.html，無外部 CDN 需預快取
       })
       .then(() => self.skipWaiting())
   );
